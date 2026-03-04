@@ -29,11 +29,11 @@ jobs:
 
       - name: Install dependencies
         working-directory: backend
-        run: npm ci
+        run: pnpm install
 
       - name: TypeScript build
         working-directory: backend
-        run: npm run build
+        run: pnpm run build
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
