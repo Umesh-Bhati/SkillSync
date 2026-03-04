@@ -3,6 +3,7 @@ import { runJobCrawlerAgent } from '../agents/jobCrawlerAgent';
 import { runResumeTailorAgent } from '../agents/resumeTailorAgent';
 import { runApplicationAgent } from '../agents/applicationAgent';
 import { getUserProfile, getJobListings, getJobById, getApplicationsByUser, getTailoredResume } from '../services/dynamoService';
+import { withPlanGuard, getLlmPlan } from '../middlewares/planGuard';
 
 const headers = {
   'Content-Type': 'application/json',
@@ -40,6 +41,7 @@ export async function searchJobsHandler(event: APIGatewayProxyEvent): Promise<AP
       preferredRoles: preferredRoles || (profile.preferredRoles as string[]) || [],
       preferredLocations: preferredLocations || (profile.preferredLocations as string[]) || ['remote'],
       yearsOfExperience: (profile.yearsOfExperience as number) || 0,
+      llmPlan: getLlmPlan(event),
     });
 
     return respond(200, {
@@ -105,6 +107,7 @@ export async function tailorResumeHandler(event: APIGatewayProxyEvent): Promise<
         education: profile.education as Array<{ institution: string; degree: string; year: string }>,
         summary: profile.summary as string,
       },
+      llmPlan: getLlmPlan(event),
     });
 
     return respond(200, {
@@ -162,6 +165,7 @@ export async function applyToJobHandler(event: APIGatewayProxyEvent): Promise<AP
       coverLetter: tailoredResume.coverLetter as string,
       candidateName: profile.name as string,
       candidateEmail: profile.email as string,
+      llmPlan: getLlmPlan(event),
     });
 
     return respond(200, {
@@ -198,3 +202,10 @@ export async function listApplicationsHandler(event: APIGatewayProxyEvent): Prom
     return respond(500, { error: 'Failed to list applications', details: message });
   }
 }
+
+// ─── Plan-guarded exports (used by SAM / Lambda) ──────────────────────────────
+// These are the actual Lambda handler exports. Plan limits are enforced before
+// any AI agent is invoked, saving API costs on free-tier abusers.
+export const guardedSearchJobsHandler = withPlanGuard('jobSearches', searchJobsHandler);
+export const guardedTailorResumeHandler = withPlanGuard('resumeTailoring', tailorResumeHandler);
+export const guardedApplyToJobHandler = withPlanGuard('autoApplications', applyToJobHandler);

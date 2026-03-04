@@ -1,4 +1,5 @@
 import { runAgent, AgentTool } from './baseAgent';
+import { LLMPlan } from '../services/llmProviderService';
 import { parseResume } from '../services/resumeParserService';
 import { saveUserProfile, getUserProfile } from '../services/dynamoService';
 import { uploadToS3, getPresignedUrl } from '../services/s3Service';
@@ -120,8 +121,9 @@ export async function runResumeAgent(params: {
   resumeBuffer: Buffer;
   fileType: 'pdf' | 'docx';
   resumeS3Key: string;
+  llmPlan?: LLMPlan;
 }): Promise<ResumeAnalysis> {
-  const { userId, resumeBuffer, fileType, resumeS3Key } = params;
+  const { userId, resumeBuffer, fileType, resumeS3Key, llmPlan = 'free' } = params;
 
   // Parse the resume file to raw text
   const resumeText = await parseResume(resumeBuffer, fileType);
@@ -149,6 +151,7 @@ export async function runResumeAgent(params: {
     tools,
     toolHandlers,
     maxIterations: 5,
+    llmPlan,
   });
 
   if (!result.success) {

@@ -1,4 +1,4 @@
-import Anthropic from '@anthropic-ai/sdk';
+import { callLLM, AgentMessage, LLMPlan } from '../services/llmProviderService';
 
 export interface AgentTool {
   name: string;
@@ -10,18 +10,14 @@ export interface AgentTool {
   };
 }
 
-export interface AgentToolResult {
-  tool_use_id: string;
-  content: string;
-}
-
 export interface AgentRunOptions {
   systemPrompt: string;
   userMessage: string;
   tools: AgentTool[];
   toolHandlers: Record<string, (input: Record<string, unknown>) => Promise<string>>;
   maxIterations?: number;
-  model?: string;
+  /** 'free' → Groq llama-3.3-70b  |  'pro' → Anthropic claude-sonnet-4-6 */
+  llmPlan?: LLMPlan;
 }
 
 export interface AgentResult {
@@ -29,13 +25,13 @@ export interface AgentResult {
   output: string;
   iterations: number;
   toolCallsLog: Array<{ tool: string; input: unknown; output: string }>;
+  modelUsed: string;
 }
 
-const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-
 /**
- * Core agentic loop: Runs a Claude agent with tool_use until it produces a final answer.
- * Each agent specializes in a specific task and has its own set of tools.
+ * Core agentic loop.
+ * Routes to Groq (free tier) or Anthropic Claude (pro tier) transparently.
+ * Both providers support tool_use — format differences are handled in llmProviderService.
  */
 export async function runAgent(options: AgentRunOptions): Promise<AgentResult> {
   const {
@@ -44,71 +40,52 @@ export async function runAgent(options: AgentRunOptions): Promise<AgentResult> {
     tools,
     toolHandlers,
     maxIterations = 10,
-    model = 'claude-sonnet-4-6',
+    llmPlan = 'free',
   } = options;
 
-  const messages: Anthropic.MessageParam[] = [
-    { role: 'user', content: userMessage },
-  ];
-
+  const messages: AgentMessage[] = [{ role: 'user', content: userMessage }];
   const toolCallsLog: Array<{ tool: string; input: unknown; output: string }> = [];
   let iterations = 0;
 
   while (iterations < maxIterations) {
     iterations++;
 
-    const response = await client.messages.create({
-      model,
-      max_tokens: 8096,
-      system: systemPrompt,
-      tools: tools as Anthropic.Tool[],
-      messages,
-    });
+    const response = await callLLM({ plan: llmPlan, systemPrompt, messages, tools });
 
-    // Push assistant response to message history
-    messages.push({ role: 'assistant', content: response.content });
+    // Add assistant turn to history
+    messages.push(response.rawAssistantMessage);
 
-    // If Claude decided to stop, return the final text output
-    if (response.stop_reason === 'end_turn') {
-      const textBlock = response.content.find((b) => b.type === 'text');
+    if (response.stopReason === 'end_turn') {
       return {
         success: true,
-        output: textBlock ? textBlock.text : '',
+        output: response.textContent,
         iterations,
         toolCallsLog,
+        modelUsed: llmPlan === 'free' ? 'groq/llama-3.3-70b-versatile' : 'anthropic/claude-sonnet-4-6',
       };
     }
 
-    // Process tool calls
-    if (response.stop_reason === 'tool_use') {
-      const toolResults: Anthropic.ToolResultBlockParam[] = [];
-
-      for (const block of response.content) {
-        if (block.type !== 'tool_use') continue;
-
-        const handler = toolHandlers[block.name];
+    // Execute tool calls
+    if (response.stopReason === 'tool_use') {
+      for (const toolCall of response.toolCalls) {
+        const handler = toolHandlers[toolCall.name];
         let toolOutput: string;
 
         if (!handler) {
-          toolOutput = JSON.stringify({ error: `Unknown tool: ${block.name}` });
+          toolOutput = JSON.stringify({ error: `Unknown tool: ${toolCall.name}` });
         } else {
           try {
-            toolOutput = await handler(block.input as Record<string, unknown>);
+            toolOutput = await handler(toolCall.input);
           } catch (err: unknown) {
             const message = err instanceof Error ? err.message : String(err);
             toolOutput = JSON.stringify({ error: message });
           }
         }
 
-        toolCallsLog.push({ tool: block.name, input: block.input, output: toolOutput });
-        toolResults.push({
-          type: 'tool_result',
-          tool_use_id: block.id,
-          content: toolOutput,
-        });
-      }
+        toolCallsLog.push({ tool: toolCall.name, input: toolCall.input, output: toolOutput });
 
-      messages.push({ role: 'user', content: toolResults });
+        messages.push({ role: 'tool', content: toolOutput, tool_call_id: toolCall.id });
+      }
     }
   }
 
@@ -117,5 +94,6 @@ export async function runAgent(options: AgentRunOptions): Promise<AgentResult> {
     output: 'Agent reached maximum iterations without completing the task.',
     iterations,
     toolCallsLog,
+    modelUsed: llmPlan === 'free' ? 'groq/llama-3.3-70b-versatile' : 'anthropic/claude-sonnet-4-6',
   };
 }

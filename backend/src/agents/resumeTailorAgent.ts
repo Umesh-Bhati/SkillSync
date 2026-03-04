@@ -158,8 +158,9 @@ export async function runResumeTailorAgent(params: {
     education: Array<{ institution: string; degree: string; year: string }>;
     summary: string;
   };
+  llmPlan?: import('../services/llmProviderService').LLMPlan;
 }): Promise<TailoredResume> {
-  const { userId, jobId, jobTitle, company, jobDescription, userProfile } = params;
+  const { userId, jobId, jobTitle, company, jobDescription, userProfile, llmPlan = 'free' } = params;
 
   let tailoredResumeContent: Record<string, unknown> = {};
   let coverLetterText = '';
@@ -269,6 +270,7 @@ Please analyze the JD, tailor the resume for maximum ATS score, generate a compe
     tools,
     toolHandlers,
     maxIterations: 6,
+    llmPlan,
   });
 
   if (!result.success) {

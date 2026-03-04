@@ -137,8 +137,9 @@ export async function runJobCrawlerAgent(params: {
   preferredRoles: string[];
   preferredLocations: string[];
   yearsOfExperience: number;
+  llmPlan?: import('../services/llmProviderService').LLMPlan;
 }): Promise<JobCrawlerResult> {
-  const { userId, skills, preferredRoles, preferredLocations, yearsOfExperience } = params;
+  const { userId, skills, preferredRoles, preferredLocations, yearsOfExperience, llmPlan = 'free' } = params;
   const allFoundJobs: JobListing[] = [];
 
   const toolHandlers = {
@@ -221,6 +222,7 @@ Search for jobs, filter by relevance, and save the best matches. Target at least
     tools,
     toolHandlers,
     maxIterations: 8,
+    llmPlan,
   });
 
   if (!result.success) {

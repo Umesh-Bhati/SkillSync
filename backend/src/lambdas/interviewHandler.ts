@@ -6,6 +6,7 @@ import {
 } from '../agents/mockInterviewAgent';
 import { getUserProfile, getJobById, getInterviewSession, getInterviewSessionsByUser } from '../services/dynamoService';
 import { sendInterviewNotification } from '../services/sesService';
+import { withPlanGuard, getLlmPlan } from '../middlewares/planGuard';
 
 const headers = {
   'Content-Type': 'application/json',
@@ -56,6 +57,7 @@ export async function prepareInterviewHandler(event: APIGatewayProxyEvent): Prom
       missingSkills,
       yearsOfExperience: (profile.yearsOfExperience as number) || 0,
       interviewType: interviewType || 'mixed',
+      llmPlan: getLlmPlan(event),
     });
 
     // Send email notification to user
@@ -124,6 +126,7 @@ export async function submitAnswerHandler(event: APIGatewayProxyEvent): Promise<
       sessionId,
       questionId,
       userAnswer: answer,
+      llmPlan: getLlmPlan(event),
     });
 
     return respond(200, {
@@ -222,3 +225,6 @@ export async function listInterviewSessionsHandler(event: APIGatewayProxyEvent):
     return respond(500, { error: 'Failed to list sessions', details: message });
   }
 }
+
+// ─── Plan-guarded exports ─────────────────────────────────────────────────────
+export const guardedPrepareInterviewHandler = withPlanGuard('mockInterviews', prepareInterviewHandler);

@@ -239,6 +239,45 @@ export async function getWorkflowStatus(executionArn: string): Promise<{
   });
 }
 
+// ─── Billing / Plan ───────────────────────────────────────────────────────────
+
+export interface PlanFeatureUsage {
+  feature: string;
+  used: number;
+  limit: number | 'unlimited';
+  remaining: number | 'unlimited';
+}
+
+export interface UserPlanInfo {
+  plan: 'free' | 'pro';
+  model: string;
+  proExpiresAt?: string;
+  features: PlanFeatureUsage[];
+  resetDate: string;
+  freeLimits: Record<string, number>;
+  proFeatures: string[];
+}
+
+/** Get current plan usage and limits */
+export async function getUserPlan(): Promise<UserPlanInfo> {
+  return apiRequest('/billing/plan', { headers: getHeaders(false) });
+}
+
+/** Check if an error is a plan limit error (402) and extract details */
+export function isPlanLimitError(err: unknown): err is {
+  message: string;
+  upgradeMessage: string;
+  used: number;
+  limit: number;
+  feature: string;
+} {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'upgradeMessage' in err
+  );
+}
+
 // ─── Legacy / kept for compatibility ──────────────────────────────────────────
 
 /** @deprecated Use uploadResume() instead */

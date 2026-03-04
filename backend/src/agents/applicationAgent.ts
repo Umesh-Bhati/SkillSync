@@ -140,11 +140,12 @@ export async function runApplicationAgent(params: {
   coverLetter: string;
   candidateName: string;
   candidateEmail: string;
+  llmPlan?: import('../services/llmProviderService').LLMPlan;
 }): Promise<JobApplication> {
   const {
     userId, jobId, jobTitle, company, applicationUrl,
     jobDescription, tailoredResumeS3Key, tailoredResumeUrl,
-    coverLetter, candidateName, candidateEmail,
+    coverLetter, candidateName, candidateEmail, llmPlan = 'free',
   } = params;
 
   const applicationId = `${userId}-${jobId}-${Date.now()}`;
@@ -284,6 +285,7 @@ Determine how to apply, submit if possible, and save the application record.`,
     tools,
     toolHandlers,
     maxIterations: 5,
+    llmPlan,
   });
 
   return applicationRecord;

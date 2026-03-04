@@ -14,7 +14,8 @@ const client = new DynamoDBClient({
   region: process.env.AWS_REGION || 'us-east-1',
 });
 
-const docClient = DynamoDBDocumentClient.from(client);
+// Export for use by planService (needs direct DynamoDB access for plan checks)
+export const docClient = DynamoDBDocumentClient.from(client);
 
 // Table names from environment
 const TABLES = {

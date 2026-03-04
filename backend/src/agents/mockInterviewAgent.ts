@@ -222,11 +222,12 @@ export async function createInterviewSession(params: {
   missingSkills: string[];
   yearsOfExperience: number;
   interviewType?: 'technical' | 'behavioral' | 'mixed' | 'system_design';
+  llmPlan?: import('../services/llmProviderService').LLMPlan;
 }): Promise<InterviewSession> {
   const {
     userId, jobId, jobTitle, company, jobDescription,
     candidateSkills, missingSkills, yearsOfExperience,
-    interviewType = 'mixed',
+    interviewType = 'mixed', llmPlan = 'free',
   } = params;
 
   const sessionId = `interview-${userId}-${jobId}-${Date.now()}`;
@@ -308,6 +309,7 @@ Generate 10 targeted questions, research the company's interview style, create p
     tools: prepTools,
     toolHandlers,
     maxIterations: 6,
+    llmPlan,
   });
 
   return session as InterviewSession;
@@ -317,8 +319,9 @@ export async function evaluateInterviewAnswer(params: {
   sessionId: string;
   questionId: string;
   userAnswer: string;
+  llmPlan?: import('../services/llmProviderService').LLMPlan;
 }): Promise<AnswerEvaluation> {
-  const { sessionId, questionId, userAnswer } = params;
+  const { sessionId, questionId, userAnswer, llmPlan = 'free' } = params;
 
   const session = await getInterviewSession(sessionId) as InterviewSession;
   if (!session) throw new Error(`Interview session ${sessionId} not found`);
@@ -386,6 +389,7 @@ Provide thorough evaluation, score (0-10), strengths, areas for improvement, and
     tools: evalTools,
     toolHandlers,
     maxIterations: 4,
+    llmPlan,
   });
 
   if (!evaluation) throw new Error('Evaluation not generated');
