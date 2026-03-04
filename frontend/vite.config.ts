@@ -16,7 +16,7 @@ export default defineConfig({
     // Open browser on start
     open: true,
   },
-  base: '/SkillSync',
+  base: '/',
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

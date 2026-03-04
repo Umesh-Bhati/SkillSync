@@ -1,0 +1,548 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: SkillSync AI Job Application Agent - AWS Serverless Architecture
+
+# ─── Global Configuration ──────────────────────────────────────────────────────
+Globals:
+  Function:
+    Runtime: nodejs20.x
+    Timeout: 300  # 5 min for AI agent calls
+    MemorySize: 1024
+    Environment:
+      Variables:
+        AWS_REGION: !Ref AWS::Region
+        S3_BUCKET: !Ref ResumeBucket
+        DYNAMODB_USERS_TABLE: !Ref UsersTable
+        DYNAMODB_JOBS_TABLE: !Ref JobsTable
+        DYNAMODB_APPLICATIONS_TABLE: !Ref ApplicationsTable
+        DYNAMODB_RESUMES_TABLE: !Ref TailoredResumesTable
+        DYNAMODB_INTERVIEWS_TABLE: !Ref InterviewSessionsTable
+        FRONTEND_URL: !Ref FrontendUrl
+    Layers:
+      - !Ref DependenciesLayer
+
+# ─── Parameters ────────────────────────────────────────────────────────────────
+Parameters:
+  Environment:
+    Type: String
+    Default: prod
+    AllowedValues: [dev, staging, prod]
+
+  AnthropicApiKey:
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /skillsync/anthropic-api-key
+
+  SerperApiKey:
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /skillsync/serper-api-key
+
+  AdzunaAppId:
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /skillsync/adzuna-app-id
+    NoEcho: true
+
+  AdzunaApiKey:
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /skillsync/adzuna-api-key
+    NoEcho: true
+
+  SesFromEmail:
+    Type: String
+    Default: noreply@skillsync.ai
+
+  FrontendUrl:
+    Type: String
+    Default: https://skillsync.ai
+
+  JwtSecret:
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /skillsync/jwt-secret
+    NoEcho: true
+
+# ─── Resources ─────────────────────────────────────────────────────────────────
+Resources:
+
+  # S3 Bucket for resumes and documents
+  ResumeBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub skillsync-resumes-${Environment}-${AWS::AccountId}
+      CorsConfiguration:
+        CorsRules:
+          - AllowedHeaders: ['*']
+            AllowedMethods: [GET, PUT, POST, DELETE]
+            AllowedOrigins: ['*']
+            MaxAge: 3600
+      LifecycleConfiguration:
+        Rules:
+          - Id: DeleteTempFiles
+            Status: Enabled
+            ExpirationInDays: 90
+            Prefix: temp/
+
+  # ─── DynamoDB Tables ──────────────────────────────────────────────────────────
+
+  UsersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub skillsync-users-${Environment}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: email
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: email-index
+          KeySchema:
+            - AttributeName: email
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+
+  JobsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub skillsync-jobs-${Environment}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: jobId
+          AttributeType: S
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: savedAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: jobId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: userId-index
+          KeySchema:
+            - AttributeName: userId
+              KeyType: HASH
+            - AttributeName: savedAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  ApplicationsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub skillsync-applications-${Environment}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: applicationId
+          AttributeType: S
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: createdAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: applicationId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: userId-index
+          KeySchema:
+            - AttributeName: userId
+              KeyType: HASH
+            - AttributeName: createdAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  TailoredResumesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub skillsync-tailored-resumes-${Environment}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: jobId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+        - AttributeName: jobId
+          KeyType: RANGE
+
+  InterviewSessionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub skillsync-interview-sessions-${Environment}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: sessionId
+          AttributeType: S
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: createdAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: sessionId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: userId-index
+          KeySchema:
+            - AttributeName: userId
+              KeyType: HASH
+            - AttributeName: createdAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  # ─── Lambda Layer (node_modules) ──────────────────────────────────────────────
+
+  DependenciesLayer:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      LayerName: skillsync-dependencies
+      Description: Node.js dependencies for SkillSync agents
+      ContentUri: ../layers/dependencies/
+      CompatibleRuntimes:
+        - nodejs20.x
+      RetentionPolicy: Retain
+
+  # ─── IAM Role for Lambda Functions ───────────────────────────────────────────
+
+  LambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: SkillSyncLambdaPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub '${ResumeBucket.Arn}/*'
+              - Effect: Allow
+                Action: [dynamodb:PutItem, dynamodb:GetItem, dynamodb:UpdateItem, dynamodb:Query, dynamodb:Scan, dynamodb:DeleteItem, dynamodb:BatchWriteItem]
+                Resource:
+                  - !GetAtt UsersTable.Arn
+                  - !Sub '${UsersTable.Arn}/index/*'
+                  - !GetAtt JobsTable.Arn
+                  - !Sub '${JobsTable.Arn}/index/*'
+                  - !GetAtt ApplicationsTable.Arn
+                  - !Sub '${ApplicationsTable.Arn}/index/*'
+                  - !GetAtt TailoredResumesTable.Arn
+                  - !GetAtt InterviewSessionsTable.Arn
+                  - !Sub '${InterviewSessionsTable.Arn}/index/*'
+              - Effect: Allow
+                Action: [ses:SendEmail, ses:SendRawEmail]
+                Resource: '*'
+              - Effect: Allow
+                Action: states:StartExecution
+                Resource: !Ref JobApplicationWorkflow
+
+  # ─── API Gateway ──────────────────────────────────────────────────────────────
+
+  SkillSyncApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: !Sub skillsync-api-${Environment}
+      StageName: !Ref Environment
+      Cors:
+        AllowMethods: "'GET,POST,PUT,DELETE,OPTIONS'"
+        AllowHeaders: "'Content-Type,Authorization,x-user-id'"
+        AllowOrigin: "'*'"
+      Auth:
+        DefaultAuthorizer: NONE
+
+  # ─── Lambda Functions ─────────────────────────────────────────────────────────
+
+  # Resume Upload & Parse
+  ResumeUploadFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub skillsync-resume-upload-${Environment}
+      Handler: dist/lambdas/resumeHandler.uploadResumeHandler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 300
+      MemorySize: 2048
+      Environment:
+        Variables:
+          ANTHROPIC_API_KEY: !Ref AnthropicApiKey
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SkillSyncApi
+            Path: /resume/upload
+            Method: POST
+
+  GetProfileFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub skillsync-get-profile-${Environment}
+      Handler: dist/lambdas/resumeHandler.getProfileHandler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SkillSyncApi
+            Path: /resume/profile
+            Method: GET
+
+  # Job Search
+  SearchJobsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub skillsync-search-jobs-${Environment}
+      Handler: dist/lambdas/jobsHandler.searchJobsHandler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 300
+      Environment:
+        Variables:
+          ANTHROPIC_API_KEY: !Ref AnthropicApiKey
+          SERPER_API_KEY: !Ref SerperApiKey
+          ADZUNA_APP_ID: !Ref AdzunaAppId
+          ADZUNA_API_KEY: !Ref AdzunaApiKey
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SkillSyncApi
+            Path: /jobs/search
+            Method: POST
+
+  ListJobsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub skillsync-list-jobs-${Environment}
+      Handler: dist/lambdas/jobsHandler.listJobsHandler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SkillSyncApi
+            Path: /jobs
+            Method: GET
+
+  # Resume Tailoring
+  TailorResumeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub skillsync-tailor-resume-${Environment}
+      Handler: dist/lambdas/jobsHandler.tailorResumeHandler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 300
+      MemorySize: 2048
+      Environment:
+        Variables:
+          ANTHROPIC_API_KEY: !Ref AnthropicApiKey
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SkillSyncApi
+            Path: /jobs/{jobId}/tailor-resume
+            Method: POST
+
+  # Auto Apply
+  ApplyToJobFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub skillsync-apply-job-${Environment}
+      Handler: dist/lambdas/jobsHandler.applyToJobHandler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 300
+      Environment:
+        Variables:
+          ANTHROPIC_API_KEY: !Ref AnthropicApiKey
+          SES_FROM_EMAIL: !Ref SesFromEmail
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SkillSyncApi
+            Path: /jobs/{jobId}/apply
+            Method: POST
+
+  ListApplicationsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub skillsync-list-applications-${Environment}
+      Handler: dist/lambdas/jobsHandler.listApplicationsHandler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SkillSyncApi
+            Path: /applications
+            Method: GET
+
+  # Mock Interview
+  PrepareInterviewFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub skillsync-prepare-interview-${Environment}
+      Handler: dist/lambdas/interviewHandler.prepareInterviewHandler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 300
+      MemorySize: 2048
+      Environment:
+        Variables:
+          ANTHROPIC_API_KEY: !Ref AnthropicApiKey
+          SES_FROM_EMAIL: !Ref SesFromEmail
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SkillSyncApi
+            Path: /interview/prepare
+            Method: POST
+
+  SubmitAnswerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub skillsync-submit-answer-${Environment}
+      Handler: dist/lambdas/interviewHandler.submitAnswerHandler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 120
+      Environment:
+        Variables:
+          ANTHROPIC_API_KEY: !Ref AnthropicApiKey
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SkillSyncApi
+            Path: /interview/{sessionId}/answer
+            Method: POST
+
+  GetInterviewSessionFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub skillsync-get-interview-${Environment}
+      Handler: dist/lambdas/interviewHandler.getInterviewSessionHandler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SkillSyncApi
+            Path: /interview/{sessionId}
+            Method: GET
+
+  GetInterviewSummaryFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub skillsync-interview-summary-${Environment}
+      Handler: dist/lambdas/interviewHandler.getInterviewSummaryHandler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SkillSyncApi
+            Path: /interview/{sessionId}/summary
+            Method: GET
+
+  ListInterviewSessionsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub skillsync-list-interviews-${Environment}
+      Handler: dist/lambdas/interviewHandler.listInterviewSessionsHandler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SkillSyncApi
+            Path: /interviews
+            Method: GET
+
+  # Workflow Orchestration Trigger
+  StartWorkflowFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub skillsync-start-workflow-${Environment}
+      Handler: dist/lambdas/workflowHandler.startWorkflowHandler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Environment:
+        Variables:
+          STEP_FUNCTIONS_ARN: !Ref JobApplicationWorkflow
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SkillSyncApi
+            Path: /workflow/start
+            Method: POST
+
+  # ─── Step Functions State Machine ─────────────────────────────────────────────
+
+  StepFunctionsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: states.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: StepFunctionsLambdaPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource:
+                  - !GetAtt ResumeUploadFunction.Arn
+                  - !GetAtt SearchJobsFunction.Arn
+                  - !GetAtt TailorResumeFunction.Arn
+                  - !GetAtt ApplyToJobFunction.Arn
+
+  JobApplicationWorkflow:
+    Type: AWS::StepFunctions::StateMachine
+    Properties:
+      StateMachineName: !Sub skillsync-job-application-workflow-${Environment}
+      DefinitionString: !Sub
+        - |
+          ${WorkflowDefinition}
+        - WorkflowDefinition: !Sub
+            - '{"Comment":"SkillSync Job Application Workflow","StartAt":"ParseResume","States":{"ParseResume":{"Type":"Task","Resource":"arn:aws:states:::lambda:invoke","Parameters":{"FunctionName":"${ResumeArn}","Payload":{"action":"parse","userId.$":"$.userId","resumeS3Key.$":"$.resumeS3Key"}},"ResultPath":"$.resumeResult","Next":"SearchJobs"},"SearchJobs":{"Type":"Task","Resource":"arn:aws:states:::lambda:invoke","Parameters":{"FunctionName":"${JobsArn}","Payload":{"action":"search","userId.$":"$.userId"}},"ResultPath":"$.jobSearchResult","Next":"WorkflowComplete"},"WorkflowComplete":{"Type":"Succeed"}}}'
+            - ResumeArn: !GetAtt ResumeUploadFunction.Arn
+              JobsArn: !GetAtt SearchJobsFunction.Arn
+      RoleArn: !GetAtt StepFunctionsRole.Arn
+
+# ─── Outputs ───────────────────────────────────────────────────────────────────
+
+Outputs:
+  ApiGatewayUrl:
+    Description: API Gateway endpoint URL
+    Value: !Sub https://${SkillSyncApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}
+    Export:
+      Name: !Sub skillsync-api-url-${Environment}
+
+  ResumeBucketName:
+    Description: S3 bucket for resumes
+    Value: !Ref ResumeBucket
+    Export:
+      Name: !Sub skillsync-resume-bucket-${Environment}
+
+  WorkflowArn:
+    Description: Step Functions workflow ARN
+    Value: !Ref JobApplicationWorkflow
+    Export:
+      Name: !Sub skillsync-workflow-arn-${Environment}
