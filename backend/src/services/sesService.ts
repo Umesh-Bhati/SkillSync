@@ -43,7 +43,8 @@ export async function sendApplicationEmail(params: ApplicationEmailParams): Prom
 
   await ses.send(new SendEmailCommand({
     Source: FROM_EMAIL,
-    Destination: { ToAddresses: [to], ReplyToAddresses: [candidateEmail] },
+    Destination: { ToAddresses: [to] },
+    ReplyToAddresses: [candidateEmail],
     Message: {
       Subject: { Data: subject, Charset: 'UTF-8' },
       Body: {

@@ -16,31 +16,31 @@ const JOB_MATCH_TOPIC = 'job-match-topic';
 functions.cloudEvent('processResume', async (cloudEvent: any) => {
   try {
     console.log('Processing resume upload event:', cloudEvent.id);
-    
+
     // Extract bucket and file information from the event
     const bucket = cloudEvent.data.bucket;
     const filePath = cloudEvent.data.name;
     const userId = filePath.split('/')[0]; // Assuming format: userId/resume.pdf
-    
+
     console.log(`Processing resume for user ${userId} from ${bucket}/${filePath}`);
-    
+
     // Download the file from Cloud Storage
     const [fileContent] = await storage.bucket(bucket).file(filePath).download();
     const resumeText = fileContent.toString('utf-8');
-    
+
     // Extract relevant information from resume using LLM
     const resumeData = await extractResumeInfo(resumeText);
-    
+
     // Store processed data
     const processedFilePath = `${userId}/processed_resume.json`;
     await storage.bucket(bucket).file(processedFilePath).save(
       JSON.stringify(resumeData),
       { contentType: 'application/json' }
     );
-    
+
     // Publish event to trigger the next step in the pipeline
     await publishResumeProcessedEvent(userId, processedFilePath);
-    
+
     console.log(`Resume processing complete for user ${userId}`);
   } catch (error) {
     console.error('Error processing resume:', error);
@@ -56,27 +56,27 @@ functions.cloudEvent('matchJobToResumes', async (cloudEvent: any) => {
     const messageData = JSON.parse(
       Buffer.from(cloudEvent.data.message.data, 'base64').toString()
     );
-    
+
     const { jobId, jobDescription } = messageData;
     console.log(`Processing job match for job ID ${jobId}`);
-    
+
     // Get list of all processed resumes
     const [files] = await storage.bucket('resume-bucket').getFiles({
       prefix: 'processed',
       delimiter: '/'
     });
-    
+
     const matchResults = [];
-    
+
     // For each resume, calculate match score
     for (const file of files) {
       const [resumeData] = await file.download();
       const resumeJson = JSON.parse(resumeData.toString());
       const userId = file.name.split('/')[0];
-      
+
       // Calculate match score (using the embedding service)
       const matchScore = await calculateMatchScore(resumeJson, jobDescription);
-      
+
       matchResults.push({
         userId,
         jobId,
@@ -84,17 +84,17 @@ functions.cloudEvent('matchJobToResumes', async (cloudEvent: any) => {
         timestamp: new Date().toISOString()
       });
     }
-    
+
     // Store match results
     const resultsPath = `jobs/${jobId}/match_results.json`;
     await storage.bucket('job-matches').file(resultsPath).save(
       JSON.stringify(matchResults),
       { contentType: 'application/json' }
     );
-    
+
     // Publish event for notification service
     await publishMatchCompletedEvent(jobId, matchResults);
-    
+
     console.log(`Job matching complete for job ID ${jobId}`);
   } catch (error) {
     console.error('Error matching job to resumes:', error);
@@ -102,27 +102,27 @@ functions.cloudEvent('matchJobToResumes', async (cloudEvent: any) => {
 });
 
 
-functions.http('uploadJobDescription', async (req, res) => {
+functions.http('uploadJobDescription', async (req: any, res: any) => {
   try {
     const { jobId, title, company, description, requirements } = req.body;
-    
+
     if (!jobId || !description) {
       res.status(400).send('Missing required fields');
       return;
     }
-    
+
     // Store job description
     const jobData = { jobId, title, company, description, requirements };
     await storage.bucket('job-descriptions').file(`${jobId}.json`).save(
       JSON.stringify(jobData),
       { contentType: 'application/json' }
     );
-    
+
     // Publish event to trigger matching process
     await pubsub.topic(JOB_MATCH_TOPIC).publish(
       Buffer.from(JSON.stringify({ jobId, jobDescription: jobData }))
     );
-    
+
     res.status(200).send({
       message: 'Job description uploaded and matching process initiated',
       jobId
@@ -149,7 +149,7 @@ async function extractResumeInfo(resumeText: string) {
     ],
     response_format: { type: 'json_object' }
   });
-  
+
   return JSON.parse(response.choices[0].message.content || '{}');
 }
 

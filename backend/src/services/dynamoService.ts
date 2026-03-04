@@ -28,7 +28,7 @@ const TABLES = {
 
 // ─── User Profile ─────────────────────────────────────────────────────────────
 
-export async function saveUserProfile(profile: Record<string, unknown>): Promise<void> {
+export async function saveUserProfile(profile: Record<string, any>): Promise<void> {
   await docClient.send(new PutCommand({
     TableName: TABLES.USERS,
     Item: {
@@ -38,7 +38,7 @@ export async function saveUserProfile(profile: Record<string, unknown>): Promise
   }));
 }
 
-export async function getUserProfile(userId: string): Promise<Record<string, unknown> | null> {
+export async function getUserProfile(userId: string): Promise<Record<string, any> | null> {
   const result = await docClient.send(new GetCommand({
     TableName: TABLES.USERS,
     Key: { userId },
@@ -46,7 +46,7 @@ export async function getUserProfile(userId: string): Promise<Record<string, unk
   return result.Item ?? null;
 }
 
-export async function updateUserProfile(userId: string, updates: Record<string, unknown>): Promise<void> {
+export async function updateUserProfile(userId: string, updates: Record<string, any>): Promise<void> {
   const entries = Object.entries(updates);
   const updateExpression = 'SET ' + entries.map((_, i) => `#k${i} = :v${i}`).join(', ') + ', updatedAt = :updatedAt';
   const expressionAttributeNames = Object.fromEntries(entries.map(([k], i) => [`#k${i}`, k]));
@@ -66,7 +66,7 @@ export async function updateUserProfile(userId: string, updates: Record<string, 
 
 // ─── Job Listings ─────────────────────────────────────────────────────────────
 
-export async function saveJobListings(userId: string, jobs: Record<string, unknown>[]): Promise<Record<string, unknown>[]> {
+export async function saveJobListings(userId: string, jobs: Record<string, any>[]): Promise<Record<string, any>[]> {
   const savedJobs = jobs.map((job) => ({
     ...job,
     jobId: (job.jobId as string) || uuidv4(),
@@ -89,7 +89,7 @@ export async function saveJobListings(userId: string, jobs: Record<string, unkno
   return savedJobs;
 }
 
-export async function getJobListings(userId: string, limit = 50): Promise<Record<string, unknown>[]> {
+export async function getJobListings(userId: string, limit = 50): Promise<Record<string, any>[]> {
   const result = await docClient.send(new QueryCommand({
     TableName: TABLES.JOBS,
     IndexName: 'userId-index',
@@ -101,7 +101,7 @@ export async function getJobListings(userId: string, limit = 50): Promise<Record
   return result.Items ?? [];
 }
 
-export async function getJobById(jobId: string): Promise<Record<string, unknown> | null> {
+export async function getJobById(jobId: string): Promise<Record<string, any> | null> {
   const result = await docClient.send(new GetCommand({
     TableName: TABLES.JOBS,
     Key: { jobId },
@@ -111,7 +111,7 @@ export async function getJobById(jobId: string): Promise<Record<string, unknown>
 
 // ─── Tailored Resumes ─────────────────────────────────────────────────────────
 
-export async function saveTailoredResume(resume: Record<string, unknown>): Promise<void> {
+export async function saveTailoredResume(resume: Record<string, any>): Promise<void> {
   await docClient.send(new PutCommand({
     TableName: TABLES.TAILORED_RESUMES,
     Item: {
@@ -121,7 +121,7 @@ export async function saveTailoredResume(resume: Record<string, unknown>): Promi
   }));
 }
 
-export async function getTailoredResume(userId: string, jobId: string): Promise<Record<string, unknown> | null> {
+export async function getTailoredResume(userId: string, jobId: string): Promise<Record<string, any> | null> {
   const result = await docClient.send(new GetCommand({
     TableName: TABLES.TAILORED_RESUMES,
     Key: { userId, jobId },
@@ -131,7 +131,7 @@ export async function getTailoredResume(userId: string, jobId: string): Promise<
 
 // ─── Job Applications ─────────────────────────────────────────────────────────
 
-export async function saveJobApplication(application: Record<string, unknown>): Promise<void> {
+export async function saveJobApplication(application: Record<string, any>): Promise<void> {
   await docClient.send(new PutCommand({
     TableName: TABLES.APPLICATIONS,
     Item: {
@@ -141,7 +141,7 @@ export async function saveJobApplication(application: Record<string, unknown>): 
   }));
 }
 
-export async function updateJobApplication(applicationId: string, updates: Record<string, unknown>): Promise<void> {
+export async function updateJobApplication(applicationId: string, updates: Record<string, any>): Promise<void> {
   const entries = Object.entries(updates);
   const updateExpression = 'SET ' + entries.map((_, i) => `#k${i} = :v${i}`).join(', ') + ', updatedAt = :updatedAt';
   const expressionAttributeNames = Object.fromEntries(entries.map(([k], i) => [`#k${i}`, k]));
@@ -159,7 +159,7 @@ export async function updateJobApplication(applicationId: string, updates: Recor
   }));
 }
 
-export async function getApplicationsByUser(userId: string): Promise<Record<string, unknown>[]> {
+export async function getApplicationsByUser(userId: string): Promise<Record<string, any>[]> {
   const result = await docClient.send(new QueryCommand({
     TableName: TABLES.APPLICATIONS,
     IndexName: 'userId-index',
@@ -172,14 +172,14 @@ export async function getApplicationsByUser(userId: string): Promise<Record<stri
 
 // ─── Interview Sessions ────────────────────────────────────────────────────────
 
-export async function saveInterviewSession(session: Record<string, unknown>): Promise<void> {
+export async function saveInterviewSession(session: Record<string, any>): Promise<void> {
   await docClient.send(new PutCommand({
     TableName: TABLES.INTERVIEW_SESSIONS,
     Item: session,
   }));
 }
 
-export async function getInterviewSession(sessionId: string): Promise<Record<string, unknown> | null> {
+export async function getInterviewSession(sessionId: string): Promise<Record<string, any> | null> {
   const result = await docClient.send(new GetCommand({
     TableName: TABLES.INTERVIEW_SESSIONS,
     Key: { sessionId },
@@ -187,7 +187,7 @@ export async function getInterviewSession(sessionId: string): Promise<Record<str
   return result.Item ?? null;
 }
 
-export async function updateInterviewSession(sessionId: string, updates: Record<string, unknown>): Promise<void> {
+export async function updateInterviewSession(sessionId: string, updates: Record<string, any>): Promise<void> {
   const entries = Object.entries(updates);
   const updateExpression = 'SET ' + entries.map((_, i) => `#k${i} = :v${i}`).join(', ');
   const expressionAttributeNames = Object.fromEntries(entries.map(([k], i) => [`#k${i}`, k]));
@@ -202,7 +202,7 @@ export async function updateInterviewSession(sessionId: string, updates: Record<
   }));
 }
 
-export async function getInterviewSessionsByUser(userId: string): Promise<Record<string, unknown>[]> {
+export async function getInterviewSessionsByUser(userId: string): Promise<Record<string, any>[]> {
   const result = await docClient.send(new QueryCommand({
     TableName: TABLES.INTERVIEW_SESSIONS,
     IndexName: 'userId-index',

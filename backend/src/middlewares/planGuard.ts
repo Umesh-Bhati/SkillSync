@@ -57,12 +57,12 @@ export function withPlanGuard(feature: FeatureKey, handler: LambdaHandler): Lamb
     }
 
     // Inject llmPlan so the handler can pass it into agent calls
-    if (!event.requestContext) (event as Record<string, unknown>).requestContext = {};
+    if (!event.requestContext) (event as any).requestContext = {};
     if (!event.requestContext.authorizer) {
-      (event.requestContext as Record<string, unknown>).authorizer = {};
+      (event.requestContext as any).authorizer = {};
     }
-    (event.requestContext.authorizer as Record<string, unknown>).llmPlan = check.llmPlan;
-    (event.requestContext.authorizer as Record<string, unknown>).userId = userId;
+    (event.requestContext.authorizer as any).llmPlan = check.llmPlan;
+    (event.requestContext.authorizer as any).userId = userId;
 
     return handler(event);
   };

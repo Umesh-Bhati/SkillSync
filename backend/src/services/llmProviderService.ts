@@ -169,7 +169,7 @@ async function callAnthropic(params: {
     .filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use')
     .map((b) => ({ id: b.id, name: b.name, input: b.input as Record<string, unknown> }));
 
-  const textBlock = response.content.find((b): b is Anthropic.TextBlock => b.type === 'text');
+  const textBlock = response.content.find((b: Anthropic.ContentBlock): b is Anthropic.TextBlock => b.type === 'text');
 
   return {
     stopReason: response.stop_reason === 'tool_use' ? 'tool_use' : 'end_turn',
