@@ -1,0 +1,276 @@
+{
+  "Comment": "SkillSync AI Job Application Agent - Full Workflow Orchestration",
+  "StartAt": "ParseResume",
+  "States": {
+    "ParseResume": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${ResumeAgentFunction}",
+        "Payload": {
+          "action": "parse",
+          "userId.$": "$.userId",
+          "resumeS3Key.$": "$.resumeS3Key"
+        }
+      },
+      "ResultPath": "$.resumeResult",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "Next": "ResumeParsingFailed",
+          "ResultPath": "$.error"
+        }
+      ],
+      "Next": "SearchJobs"
+    },
+
+    "ResumeParsingFailed": {
+      "Type": "Fail",
+      "Error": "ResumeParsingError",
+      "Cause": "Failed to parse resume and extract skills"
+    },
+
+    "SearchJobs": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${JobCrawlerFunction}",
+        "Payload": {
+          "action": "search",
+          "userId.$": "$.userId",
+          "skills.$": "$.resumeResult.Payload.skills",
+          "preferredRoles.$": "$.resumeResult.Payload.preferredRoles",
+          "preferredLocations.$": "$.resumeResult.Payload.preferredLocations",
+          "yearsOfExperience.$": "$.resumeResult.Payload.yearsOfExperience"
+        }
+      },
+      "ResultPath": "$.jobSearchResult",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException"],
+          "IntervalSeconds": 5,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Next": "JobsFound"
+    },
+
+    "JobsFound": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.jobSearchResult.Payload.count",
+          "NumericGreaterThan": 0,
+          "Next": "ProcessTopJobs"
+        }
+      ],
+      "Default": "NoJobsFound"
+    },
+
+    "NoJobsFound": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${NotificationFunction}",
+        "Payload": {
+          "type": "no_jobs_found",
+          "userId.$": "$.userId"
+        }
+      },
+      "End": true
+    },
+
+    "ProcessTopJobs": {
+      "Type": "Map",
+      "ItemsPath": "$.jobSearchResult.Payload.topJobs",
+      "MaxConcurrency": 3,
+      "Iterator": {
+        "StartAt": "TailorResume",
+        "States": {
+          "TailorResume": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::lambda:invoke",
+            "Parameters": {
+              "FunctionName": "${ResumeTailorFunction}",
+              "Payload": {
+                "action": "tailor",
+                "userId.$": "$$.Map.Item.Value.userId",
+                "jobId.$": "$$.Map.Item.Value.jobId",
+                "jobTitle.$": "$$.Map.Item.Value.title",
+                "company.$": "$$.Map.Item.Value.company",
+                "jobDescription.$": "$$.Map.Item.Value.description"
+              }
+            },
+            "ResultPath": "$.tailorResult",
+            "Retry": [
+              {
+                "ErrorEquals": ["Lambda.ServiceException"],
+                "IntervalSeconds": 3,
+                "MaxAttempts": 2,
+                "BackoffRate": 2
+              }
+            ],
+            "Catch": [
+              {
+                "ErrorEquals": ["States.ALL"],
+                "Next": "LogTailoringError",
+                "ResultPath": "$.tailorError"
+              }
+            ],
+            "Next": "CheckAtsScore"
+          },
+
+          "LogTailoringError": {
+            "Type": "Pass",
+            "Result": { "status": "tailor_failed" },
+            "ResultPath": "$.tailorResult",
+            "Next": "SkipApplication"
+          },
+
+          "CheckAtsScore": {
+            "Type": "Choice",
+            "Choices": [
+              {
+                "Variable": "$.tailorResult.Payload.atsScore",
+                "NumericGreaterThanEquals": 65,
+                "Next": "AutoApply"
+              }
+            ],
+            "Default": "LowAtsScore"
+          },
+
+          "LowAtsScore": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::lambda:invoke",
+            "Parameters": {
+              "FunctionName": "${NotificationFunction}",
+              "Payload": {
+                "type": "low_ats_score",
+                "jobId.$": "$$.Map.Item.Value.jobId",
+                "atsScore.$": "$.tailorResult.Payload.atsScore"
+              }
+            },
+            "Next": "SkipApplication"
+          },
+
+          "AutoApply": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::lambda:invoke",
+            "Parameters": {
+              "FunctionName": "${ApplicationAgentFunction}",
+              "Payload": {
+                "action": "apply",
+                "userId.$": "$$.Map.Item.Value.userId",
+                "jobId.$": "$$.Map.Item.Value.jobId",
+                "jobTitle.$": "$$.Map.Item.Value.title",
+                "company.$": "$$.Map.Item.Value.company",
+                "applicationUrl.$": "$$.Map.Item.Value.applicationUrl",
+                "tailoredResumeUrl.$": "$.tailorResult.Payload.tailoredResumeUrl",
+                "coverLetter.$": "$.tailorResult.Payload.coverLetter"
+              }
+            },
+            "ResultPath": "$.applicationResult",
+            "Catch": [
+              {
+                "ErrorEquals": ["States.ALL"],
+                "Next": "ApplicationFailed",
+                "ResultPath": "$.applicationError"
+              }
+            ],
+            "Next": "ApplicationStatusCheck"
+          },
+
+          "ApplicationStatusCheck": {
+            "Type": "Choice",
+            "Choices": [
+              {
+                "Variable": "$.applicationResult.Payload.status",
+                "StringEquals": "applied",
+                "Next": "ApplicationSuccess"
+              },
+              {
+                "Variable": "$.applicationResult.Payload.status",
+                "StringEquals": "manual_required",
+                "Next": "NotifyManualRequired"
+              }
+            ],
+            "Default": "ApplicationFailed"
+          },
+
+          "ApplicationSuccess": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::lambda:invoke",
+            "Parameters": {
+              "FunctionName": "${NotificationFunction}",
+              "Payload": {
+                "type": "application_submitted",
+                "jobId.$": "$$.Map.Item.Value.jobId",
+                "company.$": "$$.Map.Item.Value.company"
+              }
+            },
+            "End": true
+          },
+
+          "NotifyManualRequired": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::lambda:invoke",
+            "Parameters": {
+              "FunctionName": "${NotificationFunction}",
+              "Payload": {
+                "type": "manual_application_required",
+                "jobId.$": "$$.Map.Item.Value.jobId",
+                "company.$": "$$.Map.Item.Value.company",
+                "nextSteps.$": "$.applicationResult.Payload.nextSteps",
+                "tailoredResumeUrl.$": "$.tailorResult.Payload.tailoredResumeUrl"
+              }
+            },
+            "End": true
+          },
+
+          "ApplicationFailed": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::lambda:invoke",
+            "Parameters": {
+              "FunctionName": "${NotificationFunction}",
+              "Payload": {
+                "type": "application_failed",
+                "jobId.$": "$$.Map.Item.Value.jobId"
+              }
+            },
+            "End": true
+          },
+
+          "SkipApplication": {
+            "Type": "Pass",
+            "End": true
+          }
+        }
+      },
+      "ResultPath": "$.processedJobs",
+      "Next": "WorkflowComplete"
+    },
+
+    "WorkflowComplete": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${NotificationFunction}",
+        "Payload": {
+          "type": "workflow_complete",
+          "userId.$": "$.userId",
+          "processedCount.$": "States.ArrayLength($.processedJobs)"
+        }
+      },
+      "End": true
+    }
+  }
+}
