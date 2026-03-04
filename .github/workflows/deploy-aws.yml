@@ -8,7 +8,7 @@ on:
       - '.github/workflows/deploy-aws.yml'
 
 env:
-  AWS_REGION: us-east-1
+  AWS_REGION: ap-south-1
   SAM_STACK_NAME: skillsync-ai-agent
 
 jobs:
@@ -54,6 +54,7 @@ jobs:
           aws ssm put-parameter --name /skillsync/adzuna-app-id --value "${{ secrets.ADZUNA_APP_ID }}" --type SecureString --overwrite
           aws ssm put-parameter --name /skillsync/adzuna-api-key --value "${{ secrets.ADZUNA_API_KEY }}" --type SecureString --overwrite
           aws ssm put-parameter --name /skillsync/jwt-secret --value "${{ secrets.JWT_SECRET }}" --type SecureString --overwrite
+          aws ssm put-parameter --name /skillsync/groq-api-key --value "${{ secrets.GROQ_API_KEY }}" --type SecureString --overwrite
 
       - name: SAM Build
         working-directory: backend
