@@ -47,15 +47,6 @@ jobs:
         with:
           use-installer: true
 
-      - name: Store secrets in SSM Parameter Store
-        run: |
-          aws ssm put-parameter --name /skillsync/anthropic-api-key --value "${{ secrets.ANTHROPIC_API_KEY }}" --type SecureString --overwrite
-          aws ssm put-parameter --name /skillsync/serper-api-key --value "${{ secrets.SERPER_API_KEY }}" --type SecureString --overwrite
-          aws ssm put-parameter --name /skillsync/adzuna-app-id --value "${{ secrets.ADZUNA_APP_ID }}" --type SecureString --overwrite
-          aws ssm put-parameter --name /skillsync/adzuna-api-key --value "${{ secrets.ADZUNA_API_KEY }}" --type SecureString --overwrite
-          aws ssm put-parameter --name /skillsync/jwt-secret --value "${{ secrets.JWT_SECRET }}" --type SecureString --overwrite
-          aws ssm put-parameter --name /skillsync/groq-api-key --value "${{ secrets.GROQ_API_KEY }}" --type SecureString --overwrite
-
       - name: SAM Build
         working-directory: backend
         run: sam build --template infrastructure/template.yaml
@@ -72,7 +63,7 @@ jobs:
             --parameter-overrides \
               Environment=prod \
               SesFromEmail=${{ vars.SES_FROM_EMAIL || 'noreply@skillsync.ai' }} \
-              FrontendUrl=${{ vars.FRONTEND_URL || 'https://skillsync.ai' }}
+              FrontendUrl=${{ vars.FRONTEND_URL || 'https://skillsync.vercel.app' }}
 
       - name: Get API Gateway URL
         run: |

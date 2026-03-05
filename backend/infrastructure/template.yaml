@@ -10,7 +10,6 @@ Globals:
     MemorySize: 1024
     Environment:
       Variables:
-        AWS_REGION: !Ref AWS::Region
         S3_BUCKET: !Ref ResumeBucket
         DYNAMODB_USERS_TABLE: !Ref UsersTable
         DYNAMODB_JOBS_TABLE: !Ref JobsTable
@@ -18,6 +17,7 @@ Globals:
         DYNAMODB_RESUMES_TABLE: !Ref TailoredResumesTable
         DYNAMODB_INTERVIEWS_TABLE: !Ref InterviewSessionsTable
         FRONTEND_URL: !Ref FrontendUrl
+        GROQ_API_KEY: !Ref GroqApiKey
     Layers:
       - !Ref DependenciesLayer
 
@@ -29,21 +29,23 @@ Parameters:
     AllowedValues: [dev, staging, prod]
 
   AnthropicApiKey:
-    Type: AWS::SSM::Parameter::Value<String>
-    Default: /skillsync/anthropic-api-key
+    Type: String
+    Default: CHANGE_ME
+    NoEcho: true
 
   SerperApiKey:
-    Type: AWS::SSM::Parameter::Value<String>
-    Default: /skillsync/serper-api-key
+    Type: String
+    Default: CHANGE_ME
+    NoEcho: true
 
   AdzunaAppId:
-    Type: AWS::SSM::Parameter::Value<String>
-    Default: /skillsync/adzuna-app-id
+    Type: String
+    Default: CHANGE_ME
     NoEcho: true
 
   AdzunaApiKey:
-    Type: AWS::SSM::Parameter::Value<String>
-    Default: /skillsync/adzuna-api-key
+    Type: String
+    Default: CHANGE_ME
     NoEcho: true
 
   SesFromEmail:
@@ -52,11 +54,11 @@ Parameters:
 
   FrontendUrl:
     Type: String
-    Default: https://skillsync.ai
+    Default: https://skillsync.vercel.app
 
-  JwtSecret:
-    Type: AWS::SSM::Parameter::Value<String>
-    Default: /skillsync/jwt-secret
+  GroqApiKey:
+    Type: String
+    Default: CHANGE_ME
     NoEcho: true
 
 # ─── Resources ─────────────────────────────────────────────────────────────────
@@ -247,7 +249,7 @@ Resources:
                 Resource: '*'
               - Effect: Allow
                 Action: states:StartExecution
-                Resource: !Ref JobApplicationWorkflow
+                Resource: !Sub 'arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:skillsync-job-application-workflow-*'
 
   # ─── API Gateway ──────────────────────────────────────────────────────────────
 

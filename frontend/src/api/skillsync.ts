@@ -16,6 +16,22 @@ async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T
   return data as T;
 }
 
+/** Register a new user (stores userId locally until auth backend is implemented) */
+export async function registerUser(
+  email: string,
+  _password: string,
+): Promise<{ success: boolean; message?: string }> {
+  try {
+    // Generate a simple userId from the email for now
+    const userId = btoa(email).replace(/[^a-zA-Z0-9]/g, '').slice(0, 24);
+    localStorage.setItem('skillsync_user_id', userId);
+    localStorage.setItem('skillsync_email', email);
+    return { success: true };
+  } catch {
+    return { success: false, message: 'Registration failed' };
+  }
+}
+
 // ─── Resume ────────────────────────────────────────────────────────────────────
 
 /** Upload and parse resume. Agent extracts skills, experience, and preferences. */
