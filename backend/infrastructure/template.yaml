@@ -6,6 +6,7 @@ Description: SkillSync AI Job Application Agent - AWS Serverless Architecture
 Globals:
   Function:
     Runtime: nodejs20.x
+    CodeUri: ../dist
     Timeout: 300  # 5 min for AI agent calls
     MemorySize: 1024
     Environment:
@@ -272,7 +273,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub skillsync-resume-upload-${Environment}
-      Handler: dist/lambdas/resumeHandler.uploadResumeHandler
+      Handler: lambdas/resumeHandler.uploadResumeHandler
       Role: !GetAtt LambdaExecutionRole.Arn
       Timeout: 300
       MemorySize: 2048
@@ -291,7 +292,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub skillsync-get-profile-${Environment}
-      Handler: dist/lambdas/resumeHandler.getProfileHandler
+      Handler: lambdas/resumeHandler.getProfileHandler
       Role: !GetAtt LambdaExecutionRole.Arn
       Events:
         Api:
@@ -306,7 +307,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub skillsync-search-jobs-${Environment}
-      Handler: dist/lambdas/jobsHandler.searchJobsHandler
+      Handler: lambdas/jobsHandler.searchJobsHandler
       Role: !GetAtt LambdaExecutionRole.Arn
       Timeout: 300
       Environment:
@@ -327,7 +328,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub skillsync-list-jobs-${Environment}
-      Handler: dist/lambdas/jobsHandler.listJobsHandler
+      Handler: lambdas/jobsHandler.listJobsHandler
       Role: !GetAtt LambdaExecutionRole.Arn
       Events:
         Api:
@@ -342,7 +343,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub skillsync-tailor-resume-${Environment}
-      Handler: dist/lambdas/jobsHandler.tailorResumeHandler
+      Handler: lambdas/jobsHandler.tailorResumeHandler
       Role: !GetAtt LambdaExecutionRole.Arn
       Timeout: 300
       MemorySize: 2048
@@ -362,7 +363,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub skillsync-apply-job-${Environment}
-      Handler: dist/lambdas/jobsHandler.applyToJobHandler
+      Handler: lambdas/jobsHandler.applyToJobHandler
       Role: !GetAtt LambdaExecutionRole.Arn
       Timeout: 300
       Environment:
@@ -381,7 +382,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub skillsync-list-applications-${Environment}
-      Handler: dist/lambdas/jobsHandler.listApplicationsHandler
+      Handler: lambdas/jobsHandler.listApplicationsHandler
       Role: !GetAtt LambdaExecutionRole.Arn
       Events:
         Api:
@@ -396,7 +397,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub skillsync-prepare-interview-${Environment}
-      Handler: dist/lambdas/interviewHandler.prepareInterviewHandler
+      Handler: lambdas/interviewHandler.prepareInterviewHandler
       Role: !GetAtt LambdaExecutionRole.Arn
       Timeout: 300
       MemorySize: 2048
@@ -416,7 +417,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub skillsync-submit-answer-${Environment}
-      Handler: dist/lambdas/interviewHandler.submitAnswerHandler
+      Handler: lambdas/interviewHandler.submitAnswerHandler
       Role: !GetAtt LambdaExecutionRole.Arn
       Timeout: 120
       Environment:
@@ -434,7 +435,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub skillsync-get-interview-${Environment}
-      Handler: dist/lambdas/interviewHandler.getInterviewSessionHandler
+      Handler: lambdas/interviewHandler.getInterviewSessionHandler
       Role: !GetAtt LambdaExecutionRole.Arn
       Events:
         Api:
@@ -448,7 +449,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub skillsync-interview-summary-${Environment}
-      Handler: dist/lambdas/interviewHandler.getInterviewSummaryHandler
+      Handler: lambdas/interviewHandler.getInterviewSummaryHandler
       Role: !GetAtt LambdaExecutionRole.Arn
       Events:
         Api:
@@ -462,7 +463,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub skillsync-list-interviews-${Environment}
-      Handler: dist/lambdas/interviewHandler.listInterviewSessionsHandler
+      Handler: lambdas/interviewHandler.listInterviewSessionsHandler
       Role: !GetAtt LambdaExecutionRole.Arn
       Events:
         Api:
@@ -477,7 +478,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub skillsync-start-workflow-${Environment}
-      Handler: dist/lambdas/workflowHandler.startWorkflowHandler
+      Handler: lambdas/workflowHandler.startWorkflowHandler
       Role: !GetAtt LambdaExecutionRole.Arn
       Environment:
         Variables:
