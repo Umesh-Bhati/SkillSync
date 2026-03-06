@@ -113,6 +113,11 @@ export default function TrendingAILandingPage() {
                     >
                       Try It Now
                     </Link>
+                    <Link to="/resume-builder"
+                      className="px-8 py-4 rounded-full bg-gradient-to-r from-pink-500 to-rose-500 text-white font-medium shadow-lg shadow-pink-500/20 hover:shadow-xl hover:shadow-pink-500/30 transition-all duration-300 hover:scale-105 text-center"
+                    >
+                      Build Resume ✨
+                    </Link>
                     <a
                       href="#share-ideas"
                       className="px-8 py-4 rounded-full border border-white/10 bg-white/5 backdrop-blur-md hover:bg-white/10 transition-all duration-300 text-center group"

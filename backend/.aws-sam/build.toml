@@ -7,6 +7,6 @@ architecture = "x86_64"
 handler = "lambdas/resumeHandler.uploadResumeHandler"
 manifest_hash = ""
 packagetype = "Zip"
-functions = ["ResumeUploadFunction", "GetProfileFunction", "SearchJobsFunction", "ListJobsFunction", "TailorResumeFunction", "ApplyToJobFunction", "ListApplicationsFunction", "PrepareInterviewFunction", "SubmitAnswerFunction", "GetInterviewSessionFunction", "GetInterviewSummaryFunction", "ListInterviewSessionsFunction", "StartWorkflowFunction"]
+functions = ["AtsResumeFunction", "ResumeUploadFunction", "GetProfileFunction", "SearchJobsFunction", "ListJobsFunction", "TailorResumeFunction", "ApplyToJobFunction", "ListApplicationsFunction", "PrepareInterviewFunction", "SubmitAnswerFunction", "GetInterviewSessionFunction", "GetInterviewSummaryFunction", "ListInterviewSessionsFunction", "StartWorkflowFunction"]
 
 [layer_build_definitions]

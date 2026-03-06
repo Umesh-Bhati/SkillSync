@@ -3,6 +3,8 @@ import AppPage from './pages/AppPage';
 import TrendingAILandingPage from './pages/TrendingAILandingPage';
 import RegisterPage from './pages/RegisterPage';
 import LoginPage from './pages/LoginPage';
+import AtsResumePage from './pages/AtsResumePage';
+import ResumeBuilderPage from './pages/ResumeBuilderPage';
 import DashboardLayout from './components/DashboardLayout';
 import DashboardPage from './pages/DashboardPage';
 import JobSearchPage from './pages/JobSearchPage';
@@ -17,6 +19,8 @@ function App() {
     <Routes>
       {/* Public Routes */}
       <Route path="/" element={<TrendingAILandingPage />} />
+      <Route path="/ats-resume" element={<AtsResumePage />} />
+      <Route path="/resume-builder" element={<ResumeBuilderPage />} />
       <Route path="/app" element={<AppPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />

@@ -294,6 +294,51 @@ export function isPlanLimitError(err: unknown): err is {
   );
 }
 
+// ─── ATS Resume Generator (core feature) ─────────────────────────────────────
+
+export interface AtsResumeResult {
+  name: string;
+  email: string;
+  phone?: string;
+  summary: string;
+  skills: string[];
+  experience: Array<{
+    company: string;
+    role: string;
+    duration: string;
+    highlights: string[];
+  }>;
+  education: Array<{
+    institution: string;
+    degree: string;
+    year: string;
+  }>;
+  certifications?: string[];
+  atsScore: number;
+  keywordsMatched: string[];
+  changes: string[];
+  suggestedTemplate?: string;
+}
+
+/** Generate an ATS-optimized resume from user's resume + job description */
+export async function generateAtsResume(
+  resumeFile: File,
+  jobDescription: string,
+): Promise<{ message: string; resume: AtsResumeResult }> {
+  const formData = new FormData();
+  formData.append('resume', resumeFile);
+  formData.append('jobDescription', jobDescription);
+
+  const res = await fetch(`${API_BASE}/ats-resume`, {
+    method: 'POST',
+    body: formData,
+  });
+
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to generate ATS resume');
+  return data;
+}
+
 // ─── Legacy / kept for compatibility ──────────────────────────────────────────
 
 /** @deprecated Use uploadResume() instead */

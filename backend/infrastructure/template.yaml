@@ -268,6 +268,24 @@ Resources:
 
   # ─── Lambda Functions ─────────────────────────────────────────────────────────
 
+  # ATS Resume Generator (core feature)
+  AtsResumeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub skillsync-ats-resume-${Environment}
+      Handler: lambdas/atsResumeHandler.generateAtsResumeHandler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 120
+      MemorySize: 2048
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SkillSyncApi
+            Path: /ats-resume
+            Method: POST
+
+
   # Resume Upload & Parse
   ResumeUploadFunction:
     Type: AWS::Serverless::Function

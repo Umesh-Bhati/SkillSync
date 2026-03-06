@@ -5,7 +5,7 @@
   "main": "dist/lambdas/apiGatewayHandler.js",
   "scripts": {
     "build": "tsc",
-    "dev": "nodemon --watch src --ext ts,js --exec ts-node src/localServer.ts",
+    "dev": "nodemon --watch src --ext ts,js --exec 'ts-node --transpile-only src/localServer.ts'",
     "start": "node dist/localServer.js",
     "test": "jest",
     "deploy": "sam deploy --guided",

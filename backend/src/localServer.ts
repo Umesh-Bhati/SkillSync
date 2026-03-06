@@ -19,6 +19,7 @@ import {
   listInterviewSessionsHandler,
 } from './lambdas/interviewHandler';
 import { startWorkflowHandler, getWorkflowStatusHandler } from './lambdas/workflowHandler';
+import { generateAtsResumeHandler, enhanceBulletHandler } from './lambdas/atsResumeHandler';
 
 const app = express();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
@@ -49,6 +50,61 @@ function wrapHandler(handler: Function) {
       res.status(result.statusCode).json(JSON.parse(result.body));
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
+      res.status(500).json({ error: message });
+    }
+  };
+}
+
+// Multipart adapter that rebuilds raw multipart body for Lambda handlers
+function wrapMultipartHandler(handler: Function) {
+  return async (req: express.Request, res: express.Response) => {
+    try {
+      // Rebuild multipart body so the Lambda's own parser can process it
+      const boundary = 'local-dev-boundary-' + Date.now();
+      const parts: Buffer[] = [];
+
+      // Add file part
+      if (req.file) {
+        const fileHeader = `--${boundary}\r\nContent-Disposition: form-data; name="${req.file.fieldname}"; filename="${req.file.originalname}"\r\nContent-Type: ${req.file.mimetype}\r\n\r\n`;
+        parts.push(Buffer.from(fileHeader, 'binary'));
+        parts.push(req.file.buffer);
+        parts.push(Buffer.from('\r\n', 'binary'));
+      }
+
+      // Add text fields from body
+      if (req.body) {
+        for (const [key, val] of Object.entries(req.body)) {
+          const fieldHeader = `--${boundary}\r\nContent-Disposition: form-data; name="${key}"\r\n\r\n`;
+          parts.push(Buffer.from(fieldHeader, 'binary'));
+          parts.push(Buffer.from(String(val), 'binary'));
+          parts.push(Buffer.from('\r\n', 'binary'));
+        }
+      }
+
+      parts.push(Buffer.from(`--${boundary}--\r\n`, 'binary'));
+      const rawBody = Buffer.concat(parts);
+
+      const event = {
+        body: rawBody.toString('base64'),
+        isBase64Encoded: true,
+        headers: {
+          ...req.headers,
+          'content-type': `multipart/form-data; boundary=${boundary}`,
+        } as unknown as Record<string, string>,
+        pathParameters: req.params,
+        queryStringParameters: req.query as Record<string, string>,
+        requestContext: {
+          authorizer: { userId: req.headers['x-user-id'] as string },
+        },
+        httpMethod: req.method,
+        path: req.path,
+      };
+
+      const result = await handler(event as any);
+      res.status(result.statusCode).json(JSON.parse(result.body));
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error('Handler error:', message);
       res.status(500).json({ error: message });
     }
   };
@@ -100,6 +156,10 @@ function wrapFileHandler(handler: Function) {
 
 // ─── Routes ───────────────────────────────────────────────────────────────────
 
+// ⭐ ATS Resume Generator (core feature)
+app.post('/ats-resume', upload.single('resume'), wrapMultipartHandler(generateAtsResumeHandler));
+app.post('/enhance-bullet', wrapHandler(enhanceBulletHandler));
+
 // Resume
 app.post('/resume/upload', upload.single('resume'), wrapFileHandler(uploadResumeHandler));
 app.get('/resume/profile', wrapHandler(getProfileHandler));
@@ -127,18 +187,13 @@ app.get('/health', (_, res) => res.json({ status: 'ok', timestamp: new Date().to
 
 const PORT = process.env.PORT || 8080;
 app.listen(PORT, () => {
-  console.log(`\n🚀 SkillSync AI Agent Server running on port ${PORT}`);
-  console.log(`📍 Local: http://localhost:${PORT}`);
-  console.log(`\nEndpoints:`);
+  console.log(`\n🚀 SkillSync Local Dev Server running on port ${PORT}`);
+  console.log(`📍 http://localhost:${PORT}`);
+  console.log(`\n⭐ Core Feature:`);
+  console.log(`  POST /ats-resume          - Generate ATS-optimized resume`);
+  console.log(`\n  Other endpoints:`);
   console.log(`  POST /resume/upload       - Upload and parse resume`);
   console.log(`  GET  /resume/profile      - Get user profile`);
   console.log(`  POST /jobs/search         - AI job crawler`);
-  console.log(`  GET  /jobs               - List found jobs`);
-  console.log(`  POST /jobs/:id/tailor-resume - ATS resume tailoring`);
-  console.log(`  POST /jobs/:id/apply      - Auto-apply to job`);
-  console.log(`  GET  /applications        - List applications`);
-  console.log(`  POST /interview/prepare   - Create mock interview`);
-  console.log(`  POST /interview/:id/answer - Evaluate answer`);
-  console.log(`  GET  /interview/:id/summary - Interview feedback`);
   console.log(`  POST /workflow/start      - Start full automation workflow\n`);
 });
